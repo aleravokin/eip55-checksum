@@ -289,3 +289,73 @@ fn run() -> i32 {
 fn main() {
     std::process::exit(run());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes_to_hex(bytes: &[u8]) -> String {
+        let mut s = String::new();
+        for b in bytes {
+            s.push_str(&format!("{:02x}", b));
+        }
+        s
+    }
+
+    #[test]
+    fn parses_prefixed_address() {
+        let bytes = parse_address("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap();
+        assert_eq!(bytes[0], 0xfb);
+        assert_eq!(bytes[19], 0x59);
+    }
+
+    #[test]
+    fn rejects_short_address() {
+        assert_eq!(parse_address("0x1234"), Err(AddressError::BadLength(4)));
+    }
+
+    #[test]
+    fn rejects_non_hex() {
+        assert_eq!(
+            parse_address("0xzz6916095ca1df60bb79ce92ce3ea74c37c5d359"),
+            Err(AddressError::BadHex('z'))
+        );
+    }
+
+    #[test]
+    fn checksum_matches_known_vector() {
+        let out = checksum_str("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap();
+        assert_eq!(out, "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359");
+    }
+
+    #[test]
+    fn verify_accepts_known_vector() {
+        assert!(verify_checksum("0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359").unwrap());
+    }
+
+    #[test]
+    fn verify_rejects_wrong_case() {
+        assert!(!verify_checksum("0xFB6916095ca1df60bB79Ce92cE3Ea74c37c5d359").unwrap());
+    }
+
+    #[test]
+    fn lowercase_is_not_a_checksum() {
+        assert!(!verify_checksum("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap());
+    }
+
+    #[test]
+    fn keccak_empty_vector() {
+        let digest = keccak256(b"");
+        assert_eq!(
+            bytes_to_hex(&digest),
+            "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+        );
+    }
+
+    #[test]
+    fn checksum_roundtrip() {
+        let original = parse_address("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap();
+        let text = checksum(&original);
+        assert_eq!(parse_address(&text).unwrap(), original);
+    }
+}
